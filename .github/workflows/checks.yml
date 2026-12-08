@@ -3,6 +3,7 @@ name: Checks
 on:
   push:
     branches: [main]
+    tags: ['v*.*.*']
   pull_request:
 
 permissions:
@@ -10,6 +11,7 @@ permissions:
 
 jobs:
   verify:
+    if: ${{ !github.event.deleted }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +23,8 @@ jobs:
         run: git ls-files -z '*.php' | xargs -0 -n 1 php -l
       - name: Build and verify the release archive
         run: |
-          output_dir="$(mktemp -d)"
+          output_dir="$RUNNER_TEMP/freescout-mcp-release"
+          mkdir -p "$output_dir"
           php scripts/package.php "$output_dir" "$GITHUB_REPOSITORY"
           cd "$output_dir"
           sha256sum --check SHA256SUMS
@@ -29,3 +32,41 @@ jobs:
           unzip -p freescout-mcp.zip Mcp/module.json | cmp - module.json
           unzip -p freescout-mcp.zip Mcp/LICENSE | cmp - "$GITHUB_WORKSPACE/LICENSE"
           php -r 'exit(json_decode(file_get_contents("module.json"), true)["version"] === trim(file_get_contents("version.txt")) ? 0 : 1);'
+
+      - name: Validate release tag
+        if: github.ref_type == 'tag'
+        run: |
+          version="$(cat "$RUNNER_TEMP/freescout-mcp-release/version.txt")"
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ || "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Release tag $GITHUB_REF_NAME must match the stable module version v$version."
+            exit 1
+          fi
+      - name: Save verified release assets
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: ${{ runner.temp }}/freescout-mcp-release/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: release-assets
+        run: |
+          sha256sum --check SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" \
+            freescout-mcp.zip module.json version.txt SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "MCP ${GITHUB_REF_NAME#v}"
