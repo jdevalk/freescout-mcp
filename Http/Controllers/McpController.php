@@ -21,7 +21,7 @@ class McpController
             return response()->json(['error' => 'Invalid origin.'], 403);
         }
 
-        $authorization = $oauth->authenticate($request->bearerToken());
+        $authorization = $request->attributes->get('mcp.authorization');
         if (!$authorization) {
             $challenge = 'Bearer resource_metadata="'.$oauth->resourceMetadataUrl().'", scope="'.OAuth::SCOPE.'"';
             if ($request->headers->has('Authorization')) {
@@ -86,7 +86,7 @@ class McpController
                 $result = [
                     'protocolVersion' => $version,
                     'capabilities' => ['tools' => new stdClass()],
-                    'serverInfo' => ['name' => 'freescout', 'version' => '1.3.0'],
+                    'serverInfo' => ['name' => 'freescout', 'version' => '1.3.1'],
                 ];
                 break;
             case 'ping':

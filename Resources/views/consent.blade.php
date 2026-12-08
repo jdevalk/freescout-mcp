@@ -16,6 +16,7 @@
         <p>{{ __('Allow this client to read mailboxes, conversations, and published internal notes that you can access in FreeScout?') }}</p>
         @if ($canWrite)
             <p>{{ __('This client also requests permission to create conversations, add notes, send customer emails, and change, move, merge, or delete conversations you can update.') }}</p>
+            <p>{{ __('Use a client that asks you before sending email, merging, or deleting conversations. FreeScout accepts approved tool calls from this client without a second prompt.') }}</p>
         @endif
         <p><strong>{{ __('Client ID') }}</strong> {{ $clientId }}</p>
         <p><strong>{{ __('Callback') }}</strong> {{ $redirectUri }}</p>

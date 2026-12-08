@@ -84,6 +84,7 @@ class OAuth
         DB::table('mcp_grants')->where('expires_at', '<=', time())->delete();
         DB::table('mcp_grants')->insert([
             'user_id' => $user->id,
+            'password_binding' => self::passwordBinding($user->getAuthPassword()),
             'binding' => $this->binding($client),
             'client_id' => $client['automatic'] ? $client['id'] : null,
             'redirect_hash' => hash('sha256', $redirectUri),
@@ -102,13 +103,27 @@ class OAuth
             return null;
         }
 
+        return DB::transaction(function () use ($client, $credential, $verifier, $refresh, $redirectUri, $scope) {
+            return $this->rotate($client, $credential, $verifier, $refresh, $redirectUri, $scope);
+        }, 3);
+    }
+
+    private function rotate(array $client, $credential, $verifier, $refresh, $redirectUri, $scope)
+    {
         $now = time();
         $grants = DB::table('mcp_grants')
             ->where($refresh ? 'refresh_hash' : 'code_hash', hash('sha256', $credential))
             ->where('binding', $this->binding($client))
             ->where('expires_at', '>', $now);
-        $grant = $grants->first();
-        if (!$grant || !$this->activeUser($grant->user_id)) {
+        $grant = (clone $grants)->lockForUpdate()->first();
+        if (!$grant && $refresh) {
+            $spent = DB::table('mcp_spent_tokens')->where('token_hash', hash('sha256', $credential))->first();
+            if ($spent) {
+                DB::table('mcp_grants')->where('id', $spent->grant_id)
+                    ->where('binding', $this->binding($client))->delete();
+            }
+        }
+        if (!$grant || !$this->activeUser($grant)) {
             return null;
         }
 
@@ -148,6 +163,14 @@ class OAuth
             return null;
         }
 
+        if ($refresh) {
+            DB::table('mcp_spent_tokens')->insert([
+                'token_hash' => $grant->refresh_hash,
+                'grant_id' => $grant->id,
+                'expires_at' => $expiresAt,
+            ]);
+        }
+
         return [
             'access_token' => $accessToken,
             'token_type' => 'Bearer',
@@ -170,14 +193,21 @@ class OAuth
 
         $client = $grant ? app(OAuthClients::class)->find($grant->client_id ?? config('mcp.client_id')) : null;
         $user = $client && hash_equals($grant->binding, $this->binding($client))
-            ? $this->activeUser($grant->user_id)
+            ? $this->activeUser($grant)
             : null;
 
         return $user ? ['user' => $user, 'can_write' => $grant->scope === implode(' ', self::SCOPES)] : null;
     }
 
-    private function activeUser($id)
+    public static function passwordBinding($passwordHash)
     {
-        return User::where('id', $id)->where('status', User::STATUS_ACTIVE)->first();
+        return hash_hmac('sha256', (string) $passwordHash, config('app.key'));
+    }
+
+    private function activeUser($grant)
+    {
+        $user = User::where('id', $grant->user_id)->where('status', User::STATUS_ACTIVE)->first();
+
+        return $user && hash_equals((string) $grant->password_binding, self::passwordBinding($user->getAuthPassword())) ? $user : null;
     }
 }

@@ -37,7 +37,7 @@ class ConversationWrites
             $this->definition('draft_reply', 'Save a customer reply draft for review in FreeScout.', ['conversation_id' => $id, 'body' => $body]),
             $this->definition('send_reply', 'Publish and queue an MCP-created reply draft for email delivery to the confirmed recipient.', [
                 'conversation_id' => $id, 'thread_id' => $id, 'recipient' => $email, 'confirm' => $confirm,
-            ]),
+            ], true),
             $this->definition('change_status', 'Change the conversation status.', [
                 'conversation_id' => $id, 'status' => $string + ['enum' => array_values(Conversation::getStatuses())],
             ], false, true),

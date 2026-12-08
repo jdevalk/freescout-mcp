@@ -119,20 +119,20 @@ class OAuthController
         $state = $request->query('state');
         abort_unless($state === null || (is_string($state) && strlen($state) <= 1024), 400);
         if ($request->query('response_type') !== 'code') {
-            return $this->callback($redirectUri, ['error' => 'unsupported_response_type'], $state);
+            abort(400, 'unsupported_response_type');
         }
         $scope = $this->oauth->normalizeScope($request->query('scope', OAuth::SCOPE));
         if ($scope === null) {
-            return $this->callback($redirectUri, ['error' => 'invalid_scope'], $state);
+            abort(400, 'invalid_scope');
         }
         if (!$this->oauth->validResource($request->query('resource'))) {
-            return $this->callback($redirectUri, ['error' => 'invalid_target'], $state);
+            abort(400, 'invalid_target');
         }
 
         $challenge = $request->query('code_challenge');
         if ($request->query('code_challenge_method') !== 'S256'
             || !is_string($challenge) || !preg_match('/^[A-Za-z0-9_-]{43}$/D', $challenge)) {
-            return $this->callback($redirectUri, ['error' => 'invalid_request'], $state);
+            abort(400, 'invalid_request');
         }
 
         $nonce = $this->oauth->randomCredential();

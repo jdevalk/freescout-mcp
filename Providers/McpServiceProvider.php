@@ -3,6 +3,7 @@
 namespace Modules\Mcp\Providers;
 
 use Illuminate\Support\ServiceProvider;
+use Modules\Mcp\Console\PruneCommand;
 use Modules\Mcp\Console\RevokeCommand;
 use Modules\Mcp\Console\UpdateCommand;
 
@@ -31,7 +32,11 @@ class McpServiceProvider extends ServiceProvider
         });
 
         if ($this->app->runningInConsole()) {
-            $this->commands([RevokeCommand::class, UpdateCommand::class]);
+            \Eventy::addFilter('schedule', function ($schedule) {
+                $schedule->command('mcp:prune')->daily();
+                return $schedule;
+            });
+            $this->commands([PruneCommand::class, RevokeCommand::class, UpdateCommand::class]);
         }
     }
 }

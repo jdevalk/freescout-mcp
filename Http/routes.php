@@ -1,5 +1,6 @@
 <?php
 
+use Modules\Mcp\Http\Middleware\EndpointThrottle;
 use Illuminate\Support\Facades\Route;
 
 $endpoint = trim(Helper::getSubdirectory().'/mcp', '/');
@@ -9,7 +10,7 @@ Route::namespace('Modules\Mcp\Http\Controllers')->group(function () use ($endpoi
     Route::get('/.well-known/oauth-protected-resource', 'OAuthController@resourceMetadata');
     Route::get('/.well-known/oauth-authorization-server/'.$endpoint, 'OAuthController@serverMetadata');
 
-    Route::middleware(['web', 'auth', 'throttle:60,1'])->group(function () use ($endpoint) {
+    Route::middleware(['web', 'auth', EndpointThrottle::class.':60,1'])->group(function () use ($endpoint) {
         Route::get($endpoint.'/oauth/authorize', 'OAuthController@authorizeClient');
         Route::post($endpoint.'/oauth/authorize', 'OAuthController@consent');
     });
@@ -25,7 +26,7 @@ Route::namespace('Modules\Mcp\Http\Controllers')->group(function () use ($endpoi
         'roles' => ['admin'],
     ])->where('id', '[0-9]+')->name('mcp.settings.revoke');
 
-    Route::post($endpoint.'/oauth/register', 'OAuthController@register')->middleware('throttle:20,1');
-    Route::post($endpoint.'/oauth/token', 'OAuthController@token')->middleware('throttle:60,1');
-    Route::match(['POST', 'GET', 'DELETE'], $endpoint, 'McpController@handle')->middleware('throttle:120,1');
+    Route::post($endpoint.'/oauth/register', 'OAuthController@register')->middleware(EndpointThrottle::class.':20,1');
+    Route::post($endpoint.'/oauth/token', 'OAuthController@token')->middleware(EndpointThrottle::class.':60,1');
+    Route::match(['POST', 'GET', 'DELETE'], $endpoint, 'McpController@handle')->middleware(EndpointThrottle::class.':120,1');
 });
