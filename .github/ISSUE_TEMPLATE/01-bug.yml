@@ -1,0 +1,19 @@
+name: Bug report
+description: Report a problem with the FreeScout MCP module.
+body:
+  - type: markdown
+    attributes:
+      value: Report vulnerabilities privately using the repository's Security tab. Remove credentials and customer data before posting.
+  - type: input
+    id: versions
+    attributes:
+      label: FreeScout, MCP module, and PHP versions
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Steps and expected behavior
+      description: Explain what you did, what happened, and what you expected.
+    validations:
+      required: true
