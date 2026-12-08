@@ -30,7 +30,7 @@ foreach (['Config', 'Console', 'Database', 'Http', 'Providers', 'Public', 'Resou
         }
     }
 }
-$files = array_merge($files, ['ConversationTags.php', 'ConversationTools.php', 'ConversationWrites.php', 'OAuth.php', 'OAuthClients.php', 'README.md', 'module.json']);
+$files = array_merge($files, ['ConversationTags.php', 'ConversationTools.php', 'ConversationWrites.php', 'OAuth.php', 'OAuthClients.php', 'LICENSE', 'README.md', 'module.json']);
 sort($files, SORT_STRING);
 
 $name = 'freescout-mcp.zip';

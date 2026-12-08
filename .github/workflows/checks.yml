@@ -1,0 +1,31 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: zip
+      - name: Check PHP syntax
+        run: git ls-files -z '*.php' | xargs -0 -n 1 php -l
+      - name: Build and verify the release archive
+        run: |
+          output_dir="$(mktemp -d)"
+          php scripts/package.php "$output_dir" "$GITHUB_REPOSITORY"
+          cd "$output_dir"
+          sha256sum --check SHA256SUMS
+          unzip -tq freescout-mcp.zip
+          unzip -p freescout-mcp.zip Mcp/module.json | cmp - module.json
+          unzip -p freescout-mcp.zip Mcp/LICENSE | cmp - "$GITHUB_WORKSPACE/LICENSE"
+          php -r 'exit(json_decode(file_get_contents("module.json"), true)["version"] === trim(file_get_contents("version.txt")) ? 0 : 1);'

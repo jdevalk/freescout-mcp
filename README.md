@@ -2,6 +2,12 @@
 
 This module exposes FreeScout over MCP Streamable HTTP. OAuth uses FreeScout sign-in, a consent screen, and authorization code with S256 PKCE.
 
+## Quick start
+
+1. Download `freescout-mcp.zip` from the [latest release](https://github.com/jdevalk/freescout-mcp/releases/latest) and extract the `Mcp` directory into FreeScout's `Modules` directory.
+2. Follow [Install](#install) to enable the module and run its migrations.
+3. Open **Manage → MCP** in FreeScout and use the connection URL to [connect your MCP client](#connect).
+
 ## Install
 
 1. Place this directory at `Modules/Mcp` in your FreeScout installation.
@@ -88,3 +94,9 @@ The install step accepts newer releases, backs up the module and database under 
 To package for local preflight or installation, update the version in the source `module.json` and run the same packaging command without the repository argument.
 
 FreeScout’s scheduler runs `mcp:prune` daily. It removes expired grants and refresh history, registrations over 30 days old without a live grant, write request receipts over 30 days old, and CLI update backups over 30 days old. Retrying a write after its receipt expires can repeat the action. Store any rollback backup you need for longer separately.
+
+## Contributing and license
+
+See the [contribution guide](CONTRIBUTING.md) to report bugs or propose changes. Use the [security policy](SECURITY.md) to report vulnerabilities privately.
+
+The module is distributed under the [GNU Affero General Public License](LICENSE), version 3.
