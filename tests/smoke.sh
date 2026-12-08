@@ -28,6 +28,7 @@ php "$root/scripts/package.php" "$work/package" "$GITHUB_REPOSITORY"
 cd "$freescout"
 cat > .env <<ENV
 APP_ENV=local
+APP_KEY=
 APP_DEBUG=false
 APP_URL=$origin
 APP_TRUSTED_PROXIES=127.0.0.1
