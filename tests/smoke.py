@@ -104,7 +104,7 @@ def main():
         "response_type": "code", "scope": scope, "state": state,
         "code_challenge": challenge, "code_challenge_method": "S256", "resource": resource,
     }))[1].decode())
-    headers, _ = request(authorization_url, 302, form={
+    headers, _ = request(authorization_url, 303, form={
         "_token": consent.fields["_token"], "nonce": consent.fields["nonce"], "decision": "allow",
     })
     redirect = urlsplit(headers["Location"])
