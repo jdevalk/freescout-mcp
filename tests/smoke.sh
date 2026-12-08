@@ -4,7 +4,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 freescout="$root/.freescout"
 work="$(mktemp -d)"
-origin='https://localhost:8443'
+origin='https://127.0.0.1:8443'
 email='smoke@example.test'
 password='FreeScout-Smoke-Test-Only-42'
 
@@ -51,8 +51,8 @@ php artisan cache:clear
 php artisan module:enable Mcp --no-interaction
 php artisan module:migrate Mcp --force --no-interaction
 
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \
-    -addext 'subjectAltName=DNS:localhost' -keyout "$work/key.pem" \
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' \
+    -addext 'subjectAltName=IP:127.0.0.1' -keyout "$work/key.pem" \
     -out "$work/cert.pem" >"$work/openssl.log" 2>&1
 cat > "$work/nginx.conf" <<NGINX
 pid $work/nginx.pid;
