@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+freescout="$root/.freescout"
+work="$(mktemp -d)"
+origin='https://localhost:8443'
+email='smoke@example.test'
+password='FreeScout-Smoke-Test-Only-42'
+
+cleanup() {
+    local status=$?
+    if [[ -n ${nginx_pid:-} ]]; then sudo nginx -p "$work/" -c "$work/nginx.conf" -s quit 2>/dev/null || true; fi
+    if [[ -n ${php_pid:-} ]]; then kill "$php_pid" 2>/dev/null || true; fi
+    if (( status != 0 )); then
+        for log in "$work/php.log" "$work/nginx.log" "$freescout/storage/logs/"*.log; do
+            if [[ -f "$log" ]]; then tail -n 40 "$log"; fi
+        done
+    fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
+
+mkdir "$work/package"
+php "$root/scripts/package.php" "$work/package" "$GITHUB_REPOSITORY"
+(cd "$work/package"; sha256sum --check SHA256SUMS)
+
+cd "$freescout"
+cat > .env <<ENV
+APP_ENV=local
+APP_DEBUG=false
+APP_URL=$origin
+APP_TRUSTED_PROXIES=127.0.0.1
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=${DB_PORT:?Set DB_PORT to the disposable MariaDB port}
+DB_DATABASE=freescout_smoke
+DB_USERNAME=freescout
+DB_PASSWORD=freescout-smoke-db
+MAIL_DRIVER=log
+ENV
+php artisan key:generate --no-interaction
+php artisan migrate --force --no-interaction
+php artisan freescout:create-user --role=admin --firstName=CI --lastName=Smoke \
+    --email="$email" --password="$password" --no-interaction
+
+unzip -q "$work/package/freescout-mcp.zip" -d Modules
+php artisan config:clear
+php artisan cache:clear
+php artisan module:enable Mcp --no-interaction
+php artisan module:migrate Mcp --force --no-interaction
+
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \
+    -addext 'subjectAltName=DNS:localhost' -keyout "$work/key.pem" \
+    -out "$work/cert.pem" >"$work/openssl.log" 2>&1
+cat > "$work/nginx.conf" <<NGINX
+pid $work/nginx.pid;
+error_log $work/nginx.log;
+events {}
+http {
+    access_log off;
+    server {
+        listen 127.0.0.1:8443 ssl;
+        ssl_certificate $work/cert.pem;
+        ssl_certificate_key $work/key.pem;
+        location / {
+            proxy_pass http://127.0.0.1:8000;
+            proxy_set_header Host \$http_host;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-Port 8443;
+        }
+    }
+}
+NGINX
+
+php -S 127.0.0.1:8000 -t public server.php >"$work/php.log" 2>&1 &
+php_pid=$!
+sudo nginx -p "$work/" -c "$work/nginx.conf" -g 'daemon off;' &
+nginx_pid=$!
+curl --fail --silent --show-error --retry 10 --retry-connrefused \
+    --retry-delay 1 --max-time 10 --cacert "$work/cert.pem" "$origin/login" >/dev/null
+python3 "$root/tests/smoke.py" "$origin" "$work/cert.pem" "$email" "$password"

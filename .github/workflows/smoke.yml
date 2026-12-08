@@ -1,0 +1,50 @@
+name: FreeScout integration
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_DATABASE: freescout_smoke
+          MARIADB_USER: freescout
+          MARIADB_PASSWORD: freescout-smoke-db
+          MARIADB_RANDOM_ROOT_PASSWORD: '1'
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out FreeScout 1.8.252
+        uses: actions/checkout@v4
+        with:
+          repository: freescout-help-desk/freescout
+          ref: 1ffabc9cefe7a04ce302ccb7435a1eabbeae9f39
+          path: .freescout
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, gd, imap, intl, mbstring, pdo_mysql, xml, zip
+      - name: Install nginx for loopback HTTPS
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends nginx
+      - name: Build, install, and exercise the release ZIP
+        env:
+          DB_PORT: ${{ job.services.mariadb.ports[3306] }}
+        run: bash tests/smoke.sh
