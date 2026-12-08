@@ -48,12 +48,16 @@ unzip -q "$work/package/freescout-mcp.zip" -d Modules
 php artisan config:clear
 php artisan cache:clear
 php artisan module:enable Mcp --no-interaction
+php artisan cache:clear
 php artisan module:migrate Mcp --force --no-interaction
+php artisan route:list > "$work/routes.log"
+grep -F ".well-known/oauth-protected-resource/mcp" "$work/routes.log"
 
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' \
     -addext 'subjectAltName=IP:127.0.0.1' -keyout "$work/key.pem" \
     -out "$work/cert.pem" >"$work/openssl.log" 2>&1
 cat > "$work/nginx.conf" <<NGINX
+user $(id -un);
 pid $work/nginx.pid;
 error_log $work/nginx.log;
 events {}
