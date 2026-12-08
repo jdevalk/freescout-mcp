@@ -145,7 +145,9 @@ def main():
     require(initialized["protocolVersion"] == protocol_version, "Unexpected MCP protocol version")
     rpc("notifications/initialized", {})
     result = rpc("tools/call", {"name": "list_mailboxes", "arguments": {}}, 2)
-    require(result["structuredContent"]["mailboxes"] == [], "Expected an empty test mailbox list")
+    mailboxes = result["structuredContent"]["mailboxes"]
+    require(len(mailboxes) == 1, "Expected exactly one test mailbox")
+    require(mailboxes[0]["name"] == "CI Smoke Mailbox", "Expected the seeded mailbox")
     print("FreeScout MCP smoke test passed", flush=True)
 
 

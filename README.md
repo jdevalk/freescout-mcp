@@ -67,7 +67,7 @@ php artisan mcp:revoke --all
 
 ## Update from FreeScout
 
-To release a new version, update `version` in `module.json` and merge that change into `main`. Tag the resulting commit with the same version prefixed by `v` (for example, `v1.3.2`) and push the tag. GitHub Actions verifies the tag, builds and checks the package, and publishes the GitHub release with `freescout-mcp.zip`, `module.json`, `version.txt`, and `SHA256SUMS`.
+To release a new version, update `version` in `module.json` and merge that change into `main`. Tag the resulting commit with the same version prefixed by `v` (for example, `v1.3.2`) and push the tag. GitHub Actions verifies the tag, builds the package, installs that ZIP in a disposable FreeScout instance, and verifies OAuth and read-only mailbox access. After those checks pass, it publishes the GitHub release with `freescout-mcp.zip`, `module.json`, `version.txt`, and `SHA256SUMS`.
 
 FreeScout uses the URLs in the packaged manifest to find updates under **Manage → Modules**. The native Update button trusts the ZIP served by GitHub over HTTPS. Only the CLI workflow below verifies an independently approved checksum.
 

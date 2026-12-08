@@ -13,8 +13,12 @@ jobs:
   verify:
     if: ${{ !github.event.deleted }}
     runs-on: ubuntu-latest
+    outputs:
+      artifact-name: ${{ steps.package.outputs.artifact-name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
@@ -41,24 +45,32 @@ jobs:
             echo "Release tag $GITHUB_REF_NAME must match the stable module version v$version."
             exit 1
           fi
+      - name: Name the verified package artifact
+        id: package
+        run: echo "artifact-name=release-assets-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Save verified release assets
-        if: github.ref_type == 'tag'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: release-assets
+          name: ${{ steps.package.outputs.artifact-name }}
           path: ${{ runner.temp }}/freescout-mcp-release/
           if-no-files-found: error
 
+  integration:
+    needs: verify
+    uses: ./.github/workflows/smoke.yml
+    with:
+      artifact-name: ${{ needs.verify.outputs.artifact-name }}
+
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: verify
+    needs: [verify, integration]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          name: release-assets
+          name: ${{ needs.verify.outputs.artifact-name }}
           path: release-assets
       - name: Publish GitHub release
         env:

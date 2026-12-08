@@ -3,6 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 freescout="$root/.freescout"
+package_dir="$(cd "${1:?Pass the verified package directory}" && pwd)"
 work="$(mktemp -d)"
 origin='https://127.0.0.1:8443'
 email='smoke@example.test'
@@ -21,9 +22,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir "$work/package"
-php "$root/scripts/package.php" "$work/package" "$GITHUB_REPOSITORY"
-(cd "$work/package"; sha256sum --check SHA256SUMS)
+(cd "$package_dir"; sha256sum --check SHA256SUMS)
 
 cd "$freescout"
 cat > .env <<ENV
@@ -44,7 +43,22 @@ php artisan migrate --force --no-interaction
 php artisan freescout:create-user --role=admin --firstName=CI --lastName=Smoke \
     --email="$email" --password="$password" --no-interaction
 
-unzip -q "$work/package/freescout-mcp.zip" -d Modules
+php <<'PHP'
+<?php
+
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+$mailbox = new App\Mailbox();
+$mailbox->name = 'CI Smoke Mailbox';
+$mailbox->email = 'ci-mailbox@example.test';
+if (!$mailbox->save()) {
+    throw new RuntimeException('Could not seed the smoke-test mailbox.');
+}
+PHP
+
+unzip -q "$package_dir/freescout-mcp.zip" -d Modules
 php artisan config:clear
 php artisan cache:clear
 php artisan module:enable Mcp --no-interaction
