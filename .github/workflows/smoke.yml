@@ -1,9 +1,11 @@
 name: FreeScout integration
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
+    inputs:
+      artifact-name:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -28,9 +30,11 @@ jobs:
           --health-timeout 5s
           --health-retries 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Check out FreeScout 1.8.252
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: freescout-help-desk/freescout
           ref: 1ffabc9cefe7a04ce302ccb7435a1eabbeae9f39
@@ -44,7 +48,12 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends nginx php8.3-cgi
-      - name: Build, install, and exercise the release ZIP
+      - name: Download the verified release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: ${{ runner.temp }}/freescout-mcp-release
+      - name: Install and exercise the verified release ZIP
         env:
           DB_PORT: ${{ job.services.mariadb.ports[3306] }}
-        run: bash tests/smoke.sh
+        run: bash tests/smoke.sh "$RUNNER_TEMP/freescout-mcp-release"
