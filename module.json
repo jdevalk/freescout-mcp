@@ -1,0 +1,18 @@
+{
+    "name": "MCP",
+    "alias": "mcp",
+    "description": "Connect AI assistants to FreeScout to read and update support conversations. Sign in with your FreeScout account and choose which access to allow.",
+    "version": "1.3.0",
+    "license": "AGPL-3.0",
+    "active": 0,
+    "order": 0,
+    "providers": [
+        "Modules\\Mcp\\Providers\\McpServiceProvider"
+    ],
+    "aliases": [],
+    "files": [],
+    "requires": [],
+    "img": "/modules/mcp/img/mcp.svg",
+    "latestVersionUrl": "https://github.com/jdevalk/freescout-mcp/releases/latest/download/version.txt",
+    "latestVersionZipUrl": "https://github.com/jdevalk/freescout-mcp/releases/latest/download/freescout-mcp.zip"
+}
