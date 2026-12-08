@@ -67,16 +67,9 @@ php artisan mcp:revoke --all
 
 ## Update from FreeScout
 
-For releases distributed through GitHub, package the module with the dedicated public release repository:
+To release a new version, update `version` in `module.json` and merge that change into `main`. Tag the resulting commit with the same version prefixed by `v` (for example, `v1.3.2`) and push the tag. GitHub Actions verifies the tag, builds and checks the package, and publishes the GitHub release with `freescout-mcp.zip`, `module.json`, `version.txt`, and `SHA256SUMS`.
 
-```sh
-mkdir -p build
-php Modules/Mcp/scripts/package.php build OWNER/REPOSITORY
-```
-
-Publish `freescout-mcp.zip`, `module.json`, `version.txt`, and `SHA256SUMS` under the GitHub release tag matching the manifest version, prefixed with `v`. Set the release as the latest stable release. The generated manifest inside the ZIP points FreeScout to the version and download assets. Once an installation has this manifest, future releases appear under **Manage → Modules** and can be installed with FreeScout's **Update** button.
-
-The native Update button trusts the ZIP served by the release repository over HTTPS. Only the CLI workflow below verifies an independently approved checksum.
+FreeScout uses the URLs in the packaged manifest to find updates under **Manage → Modules**. The native Update button trusts the ZIP served by GitHub over HTTPS. Only the CLI workflow below verifies an independently approved checksum.
 
 For an existing installation with a manifest that lacks update URLs, copy the generated `latestVersionUrl` and `latestVersionZipUrl` fields into its installed `Modules/Mcp/module.json`, keeping its current version. Then clear FreeScout's cache and open **Manage → Modules**.
 
