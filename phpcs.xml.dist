@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<ruleset name="FreeScout MCP">
+    <description>PHP coding standards for the FreeScout MCP module.</description>
+
+    <rule ref="PSR12">
+        <!-- Keep the module's existing compact concatenation and multiline conditions. -->
+        <exclude name="PSR12.Operators.OperatorSpacing"/>
+        <exclude name="PSR12.ControlStructures.ControlStructureSpacing.FirstExpressionLine"/>
+        <exclude name="PSR12.ControlStructures.ControlStructureSpacing.CloseParenthesisLine"/>
+        <exclude name="PSR12.ControlStructures.ControlStructureSpacing.LineIndent"/>
+        <exclude name="PSR12.Properties.ConstantVisibility"/>
+        <exclude name="Generic.Files.LineLength"/>
+    </rule>
+    <rule ref="PSR1.Classes.ClassDeclaration.MissingNamespace">
+        <!-- FreeScout's legacy migration loader resolves unqualified class names. -->
+        <exclude-pattern>*/Database/Migrations/*</exclude-pattern>
+    </rule>
+</ruleset>

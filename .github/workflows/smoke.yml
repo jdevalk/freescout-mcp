@@ -55,5 +55,5 @@ jobs:
           path: ${{ runner.temp }}/freescout-mcp-release
       - name: Install and exercise the verified release ZIP
         env:
-          DB_PORT: ${{ job.services.mariadb.ports[3306] }}
+          DB_PORT: ${{ job.services.mariadb.ports['3306'] }}
         run: bash tests/smoke.sh "$RUNNER_TEMP/freescout-mcp-release"
