@@ -40,10 +40,10 @@ jobs:
         with:
           php-version: '8.3'
           extensions: curl, gd, imap, intl, mbstring, pdo_mysql, xml, zip
-      - name: Install nginx for loopback HTTPS
+      - name: Install nginx and PHP FastCGI
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends nginx
+          sudo apt-get install -y --no-install-recommends nginx php8.3-cgi
       - name: Build, install, and exercise the release ZIP
         env:
           DB_PORT: ${{ job.services.mariadb.ports[3306] }}
