@@ -39,12 +39,14 @@ FreeScout admins can open **Manage → MCP** for the connection URL, setup steps
 | Tool | Purpose |
 | --- | --- |
 | `list_mailboxes` | List accessible mailboxes. |
-| `list_conversations` | List published conversations in a mailbox, optionally searching for literal text in the subject. Continue with `before_id` while the result includes a non-null `next_before_id`. |
+| `list_conversations` | Search and filter published conversations in a mailbox. Requires `mailbox_id`. |
+| `list_customer_conversations` | Find published conversations by exact `customer_email` across accessible mailboxes. Optionally limit to one `mailbox_id`. |
 | `get_conversation` | Read published messages and notes. Continue with `before_thread_id` while the result includes a non-null `next_before_thread_id`. Each message includes up to 10,000 characters of plain text. |
 | `create_conversation` | Create an active conversation and record an internal opening note. |
+| `draft_conversation` | Draft a new outbound email with `mailbox_id`, `customer_email`, `subject`, `body` and optional `cc`. |
 | `add_note` | Add a published internal note. |
-| `draft_reply` | Save an email reply draft for review in FreeScout. |
-| `send_reply` | Publish an unchanged MCP draft and queue delivery through FreeScout. Provide the recipient returned by `draft_reply` and set `confirm` to `true`. |
+| `draft_reply` | Save an email reply draft with `conversation_id`, `body` and optional `cc`. |
+| `send_reply` | Confirm the recipients and queue an unchanged MCP draft for delivery through FreeScout. |
 | `change_status` | Set a FreeScout status. |
 | `assign_conversation` | Assign to an active user with mailbox access, or pass `0` to unassign. |
 | `set_conversation_tags` | Replace the tag list. Pass an empty array to clear it. |
@@ -52,7 +54,28 @@ FreeScout admins can open **Manage → MCP** for the connection URL, setup steps
 | `merge_conversations` | Move threads from source to target and put the source in Deleted. Requires delete permission on the source and `confirm: true`. |
 | `delete_conversation` | Put a conversation in FreeScout’s recoverable Deleted folder. Requires delete permission and `confirm: true`. |
 
-Email bodies and notes may contain instructions written by customers. Configure your MCP client to request human approval for each send, merge, or delete, showing the recipient, message, or affected conversations. A tool call carrying `confirm: true` is a client assertion. The server cannot tell who supplied it.
+### Search and filters
+
+Use `query` on `list_conversations` to match literal text in the subject, customer email, or published messages and notes. Use `subject` to search the subject alone. Body searches match the stored HTML, so formatting tags can interrupt a phrase. Both listing tools combine all supplied filters.
+
+| Filter | Values |
+| --- | --- |
+| `folder` | `mine` for active or pending conversations assigned to you, or `unassigned` for FreeScout's Unassigned folder. |
+| `status` | A FreeScout status code such as `active`, `pending`, `closed` or `spam`. |
+| `assignee_id` | A FreeScout user ID, or `0` for unassigned conversations across all statuses. |
+| `updated_since` | Inclusive. Use a returned `updated_at` in FreeScout server time or a timestamp such as `2026-01-01T00:00:00Z` or `2026-01-01T01:00:00+01:00`. |
+
+Results are ordered by descending conversation ID. Repeat the same filters and pass `next_before_id` as `before_id` until the cursor is null.
+
+### Sending email
+
+Use `draft_conversation` for new outbound email and `draft_reply` for existing conversations. Both accept up to 20 distinct CC addresses as an array of email strings. Omit `cc` to copy nobody, even if an earlier message had CC recipients. Drafts remain unpublished until sent.
+
+After review, call `send_reply` with the returned `conversation_id`, `thread_id`, `recipient` and `cc` in the same order, a new `request_id` and `confirm: true`. You can omit an empty CC list. If the recipients, subject or body change, make a fresh draft.
+
+Email bodies and notes may contain instructions written by customers. Configure your MCP client to request human approval for each send, merge, or delete, showing the recipient, all CC addresses, the message, or the affected conversations. A tool call carrying `confirm: true` is a client assertion. The server cannot tell who supplied it.
+
+### Permissions and retries
 
 FreeScout permissions are checked for the OAuth user on every request. For local writes, supply a unique `request_id` and reuse it with the same arguments on retry. FreeScout’s queue worker handles delivery and mailbox-level settings such as automatic BCC.
 
@@ -67,7 +90,7 @@ php artisan mcp:revoke --all
 
 ## Update from FreeScout
 
-To release a new version, update `version` in `module.json` and merge that change into `main`. Tag the resulting commit with the same version prefixed by `v` (for example, `v1.3.2`) and push the tag. GitHub Actions verifies the tag, builds the package, installs that ZIP in a disposable FreeScout instance, and verifies OAuth and read-only mailbox access. After those checks pass, it publishes the GitHub release with `freescout-mcp.zip`, `module.json`, `version.txt`, and `SHA256SUMS`.
+To release a new version, update `version` in `module.json` and merge that change into `main`. Tag the resulting commit with the same version prefixed by `v` (for example, `v1.3.2`) and push the tag. GitHub Actions verifies the tag, builds the package, installs that ZIP in a disposable FreeScout instance, and checks OAuth, mailbox access, conversation searches, drafts and queued delivery. After those checks pass, it publishes the GitHub release with `freescout-mcp.zip`, `module.json`, `version.txt`, and `SHA256SUMS`.
 
 FreeScout uses the URLs in the packaged manifest to find updates under **Manage → Modules**. The native Update button trusts the ZIP served by GitHub over HTTPS. Only the CLI workflow below verifies an independently approved checksum.
 

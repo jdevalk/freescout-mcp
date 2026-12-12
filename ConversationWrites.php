@@ -4,7 +4,10 @@ namespace Modules\Mcp;
 
 use App\Conversation;
 use App\Customer;
+use App\Email;
 use App\Events\UserAddedNote;
+use App\Events\UserCreatedConversation;
+use App\Events\UserCreatedConversationDraft;
 use App\Events\UserCreatedThreadDraft;
 use App\Events\UserReplied;
 use App\Folder;
@@ -24,20 +27,26 @@ class ConversationWrites
         $string = ['type' => 'string', 'minLength' => 1];
         $body = $string + ['maxLength' => 10000, 'description' => 'Plain text.'];
         $email = $string + ['format' => 'email', 'maxLength' => 191];
+        $cc = ['cc' => [
+            'type' => 'array', 'maxItems' => 20, 'uniqueItems' => true, 'items' => $email,
+            'description' => 'Explicit CC addresses. Defaults to none. Repeat the draft’s returned list in order when sending.',
+        ]];
+        $newConversation = [
+            'mailbox_id' => $id,
+            'customer_email' => $email,
+            'subject' => $string + ['maxLength' => 998],
+            'body' => $body,
+        ];
         $confirm = ['type' => 'boolean', 'enum' => [true]];
 
         return [
-            $this->definition('create_conversation', 'Create an active email conversation with an internal opening note.', [
-                'mailbox_id' => $id,
-                'customer_email' => $email,
-                'subject' => $string + ['maxLength' => 998],
-                'body' => $body,
-            ]),
+            $this->definition('create_conversation', 'Create an active email conversation with an internal opening note.', $newConversation),
+            $this->definition('draft_conversation', 'Draft a new outbound email for review. Use send_reply to confirm and send it.', $newConversation, false, false, false, $cc),
             $this->definition('add_note', 'Add a published internal note.', ['conversation_id' => $id, 'body' => $body]),
-            $this->definition('draft_reply', 'Save a customer reply draft for review in FreeScout.', ['conversation_id' => $id, 'body' => $body]),
-            $this->definition('send_reply', 'Publish and queue an MCP-created reply draft for email delivery to the confirmed recipient.', [
+            $this->definition('draft_reply', 'Save a customer reply draft for review in FreeScout.', ['conversation_id' => $id, 'body' => $body], false, false, false, $cc),
+            $this->definition('send_reply', 'Publish and queue an unchanged MCP reply or outbound draft. Confirm the recipient and all CC addresses returned by the draft.', [
                 'conversation_id' => $id, 'thread_id' => $id, 'recipient' => $email, 'confirm' => $confirm,
-            ], true),
+            ], true, false, false, $cc),
             $this->definition('change_status', 'Change the conversation status.', [
                 'conversation_id' => $id, 'status' => $string + ['enum' => array_values(Conversation::getStatuses())],
             ], false, true),
@@ -60,7 +69,7 @@ class ConversationWrites
         ];
     }
 
-    private function definition($name, $description, array $properties, $destructive = false, $idempotent = false, $external = false)
+    private function definition($name, $description, array $properties, $destructive = false, $idempotent = false, $external = false, array $optional = [])
     {
         if (!$external) {
             $properties['request_id'] = [
@@ -73,7 +82,7 @@ class ConversationWrites
             'name' => $name,
             'description' => $description,
             'annotations' => ['destructiveHint' => $destructive, 'idempotentHint' => $idempotent, 'openWorldHint' => $external || $name === 'send_reply'],
-            'inputSchema' => ['type' => 'object', 'properties' => $properties, 'required' => array_keys($properties), 'additionalProperties' => false],
+            'inputSchema' => ['type' => 'object', 'properties' => $properties + $optional, 'required' => array_keys($properties), 'additionalProperties' => false],
         ];
     }
 
@@ -127,21 +136,21 @@ class ConversationWrites
 
     private function execute(User $user, $name, stdClass $arguments)
     {
-        if ($name === 'create_conversation') {
-            return $this->create($user, $arguments);
+        if ($name === 'create_conversation' || $name === 'draft_conversation') {
+            return $this->create($user, $arguments, $name === 'draft_conversation');
         }
         if ($name === 'merge_conversations') {
             return $this->merge($user, $arguments->source_id, $arguments->target_id);
         }
 
         $permission = $name === 'delete_conversation' ? 'delete' : 'update';
-        $conversation = $this->conversation($user, $arguments->conversation_id, $permission);
+        $conversation = $this->conversation($user, $arguments->conversation_id, $permission, true, $name === 'send_reply');
 
         switch ($name) {
             case 'add_note':
                 return $this->addNote($user, $conversation, $arguments->body);
             case 'draft_reply':
-                return $this->draft($user, $conversation, $arguments->body);
+                return $this->draft($user, $conversation, $arguments);
             case 'send_reply':
                 return $this->send($user, $conversation, $arguments);
             case 'change_status':
@@ -173,9 +182,10 @@ class ConversationWrites
         throw new InvalidArgumentException('Unknown write tool.');
     }
 
-    private function conversation(User $user, $id, $permission, $lock = true)
+    private function conversation(User $user, $id, $permission, $lock = true, $allowDraft = false)
     {
-        $query = Conversation::where('state', Conversation::STATE_PUBLISHED);
+        $states = $allowDraft ? [Conversation::STATE_PUBLISHED, Conversation::STATE_DRAFT] : [Conversation::STATE_PUBLISHED];
+        $query = Conversation::whereIn('state', $states);
         $conversation = ($lock ? $query->lockForUpdate() : $query)->find($id);
         if (!$conversation || Gate::forUser($user)->denies($permission, $conversation)) {
             throw new InvalidArgumentException('Conversation unavailable.');
@@ -199,7 +209,7 @@ class ConversationWrites
         return Gate::forUser($user)->allows('view', $mailbox);
     }
 
-    private function create(User $user, stdClass $arguments)
+    private function create(User $user, stdClass $arguments, $outbound)
     {
         $mailbox = $this->mailbox($user, $arguments->mailbox_id);
         $subject = trim(strip_tags($arguments->subject));
@@ -222,10 +232,13 @@ class ConversationWrites
         $conversation->customer_email = $email;
         $conversation->created_by_user_id = $user->id;
         $conversation->subject = $subject;
-        $conversation->state = Conversation::STATE_PUBLISHED;
+        $conversation->state = $outbound ? Conversation::STATE_DRAFT : Conversation::STATE_PUBLISHED;
         $conversation->status = Conversation::STATUS_ACTIVE;
         $conversation->preview = '';
         $conversation->updateFolder($mailbox);
+        if ($outbound) {
+            return $this->draft($user, $conversation, $arguments);
+        }
         $conversation->save();
 
         return $this->addNote($user, $conversation, $arguments->body, true);
@@ -249,42 +262,79 @@ class ConversationWrites
         return ['conversation_id' => $conversation->id, 'thread_id' => $thread->id, 'number' => $conversation->number];
     }
 
-    private function draft(User $user, Conversation $conversation, $body)
+    private function draft(User $user, Conversation $conversation, stdClass $arguments)
     {
+        $first = $conversation->state == Conversation::STATE_DRAFT;
         $recipient = $conversation->customer_email;
-        if (!$conversation->isEmail() || !$conversation->customer || !filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+        if (!$conversation->isEmail() || !$conversation->customer || !filter_var($recipient, FILTER_VALIDATE_EMAIL)
+            || Email::sanitizeEmail($recipient) !== $recipient) {
             throw new InvalidArgumentException('This conversation has no email recipient.');
         }
 
-        $thread = Thread::create($conversation, Thread::TYPE_MESSAGE, $this->html($body), [
+        $cc = array_map('strtolower', $arguments->cc ?? []);
+        $excluded = array_merge([$recipient], array_map('strtolower', $conversation->mailbox->getEmails()));
+        if (count(array_unique($cc)) !== count($cc) || array_intersect($cc, $excluded)
+            || array_map([Email::class, 'sanitizeEmail'], $cc) !== $cc) {
+            throw new InvalidArgumentException('Use distinct CC addresses other than the recipient and sending mailbox.');
+        }
+        $body = $this->html($arguments->body);
+        if ($first) {
+            $conversation->setPreview($body);
+            $conversation->setCc($cc);
+            $conversation->save();
+        }
+
+        $thread = Thread::create($conversation, Thread::TYPE_MESSAGE, $body, [
             'source_via' => Thread::PERSON_USER,
             'source_type' => Thread::SOURCE_TYPE_API,
             'created_by_user_id' => $user->id,
             'user_id' => $user->id,
             'customer_id' => $conversation->customer_id,
         ], false);
+        $thread->first = $first;
         $thread->state = Thread::STATE_DRAFT;
         $thread->setTo($recipient);
-        $thread->setMeta('mcp_reply_draft', hash('sha256', $thread->body));
+        $thread->setCc($cc);
+        $thread->setMeta('mcp_reply_draft', $this->draftHash($conversation, $thread));
         $thread->save();
 
         $conversation->addToFolder(Folder::TYPE_DRAFTS);
-        event(new UserCreatedThreadDraft($conversation, $thread));
+        event($first ? new UserCreatedConversationDraft($conversation, $thread) : new UserCreatedThreadDraft($conversation, $thread));
 
-        return ['conversation_id' => $conversation->id, 'thread_id' => $thread->id, 'recipient' => $recipient, 'state' => 'draft'];
+        return [
+            'conversation_id' => $conversation->id, 'thread_id' => $thread->id, 'state' => 'draft',
+            'subject' => $conversation->subject, 'recipient' => $recipient, 'cc' => $cc,
+        ];
+    }
+
+    private function draftHash(Conversation $conversation, Thread $thread)
+    {
+        return hash('sha256', json_encode([
+            (int) $conversation->id, (int) $conversation->mailbox_id, $conversation->subject,
+            (bool) $thread->first, $thread->body, $thread->getToArray(), $thread->getCcArray(),
+        ]));
     }
 
     private function send(User $user, Conversation $conversation, stdClass $arguments)
     {
+        $first = $conversation->state == Conversation::STATE_DRAFT;
+        $cc = $arguments->cc ?? [];
         $thread = $conversation->threads()->lockForUpdate()->find($arguments->thread_id);
         if (!$thread || $thread->state != Thread::STATE_DRAFT || $thread->type != Thread::TYPE_MESSAGE
             || $thread->created_by_user_id != $user->id || !$conversation->isEmail() || !$conversation->customer
             || $thread->customer_id != $conversation->customer_id || $thread->has_attachments
-            || $thread->getCcArray() || $thread->getBccArray()
-            || $thread->getMeta('mcp_reply_draft') !== hash('sha256', $thread->body)
+            || (bool) $thread->first !== $first || $thread->getCcArray() !== $cc || $thread->getBccArray()
+            || ($first && ($conversation->created_by_user_id != $user->id || $conversation->getCcArray() !== $cc || $conversation->getBccArray()))
             || $thread->getToArray() !== [$arguments->recipient]
             || $conversation->customer_email !== $arguments->recipient) {
-            throw new InvalidArgumentException('An unchanged draft and matching customer recipient are required.');
+            throw new InvalidArgumentException('An unchanged draft and matching recipient and CC list are required.');
+        }
+
+        $hash = $thread->getMeta('mcp_reply_draft');
+        // Earlier module versions signed only the body of replies without CC.
+        if ($hash !== $this->draftHash($conversation, $thread)
+            && ($first || $cc || $hash !== hash('sha256', $thread->body))) {
+            throw new InvalidArgumentException('An unchanged MCP draft is required.');
         }
 
         $thread->user_id = $conversation->user_id;
@@ -293,6 +343,11 @@ class ConversationWrites
         $thread->created_at = now();
         $thread->save();
 
+        if ($first) {
+            $conversation->state = Conversation::STATE_PUBLISHED;
+            $conversation->updateFolder();
+        }
+        $conversation->setCc($cc);
         $conversation->threads_count++;
         $conversation->setPreview($thread->body);
         $conversation->setLastReplyAt(date('Y-m-d H:i:s'), Conversation::PERSON_USER);
@@ -301,9 +356,13 @@ class ConversationWrites
         $conversation->save();
         $conversation->maybeRemoveFromDrafts();
 
-        event(new UserReplied($conversation, $thread));
-        \Eventy::action('conversation.user_replied_can_undo', $conversation, $thread);
-        \Helper::backgroundAction('conversation.user_replied', [$conversation, $thread], now()->addSeconds(Conversation::UNDO_TIMOUT));
+        if ($first) {
+            $conversation->mailbox->updateFoldersCounters();
+        }
+        event($first ? new UserCreatedConversation($conversation, $thread) : new UserReplied($conversation, $thread));
+        $action = $first ? 'conversation.created_by_user' : 'conversation.user_replied';
+        \Eventy::action($action.'_can_undo', $conversation, $thread);
+        \Helper::backgroundAction($action, [$conversation, $thread], now()->addSeconds(Conversation::UNDO_TIMOUT));
 
         return ['conversation_id' => $conversation->id, 'thread_id' => $thread->id, 'state' => 'published'];
     }

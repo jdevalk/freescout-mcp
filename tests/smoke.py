@@ -148,6 +148,16 @@ def main():
     mailboxes = result["structuredContent"]["mailboxes"]
     require(len(mailboxes) == 1, "Expected exactly one test mailbox")
     require(mailboxes[0]["name"] == "CI Smoke Mailbox", "Expected the seeded mailbox")
+
+    tools = {tool["name"] for tool in rpc("tools/list", {}, 3)["tools"]}
+    require("list_customer_conversations" in tools, "Missing customer lookup")
+    require("draft_conversation" not in tools, "Read-only token exposed outbound drafts")
+    for request_id, (name, arguments) in enumerate((
+        ("list_conversations", {"mailbox_id": mailboxes[0]["id"], "query": "invoice", "folder": "mine"}),
+        ("list_customer_conversations", {"customer_email": "alex@example.test"}),
+    ), start=4):
+        result = rpc("tools/call", {"name": name, "arguments": arguments}, request_id)
+        require(result["structuredContent"]["conversations"] == [], "Expected an empty mailbox")
     print("FreeScout MCP smoke test passed", flush=True)
 
 
