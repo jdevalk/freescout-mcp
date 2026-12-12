@@ -86,7 +86,7 @@ class McpController
                 $result = [
                     'protocolVersion' => $version,
                     'capabilities' => ['tools' => new stdClass()],
-                    'serverInfo' => ['name' => 'freescout', 'version' => '1.3.1'],
+                    'serverInfo' => ['name' => 'freescout', 'version' => '1.4.0'],
                 ];
                 break;
             case 'ping':

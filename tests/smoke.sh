@@ -64,6 +64,8 @@ php artisan cache:clear
 php artisan module:enable Mcp --no-interaction
 php artisan cache:clear
 php artisan module:migrate Mcp --force --no-interaction
+php "$root/tests/conversations.php" | tee "$work/conversations.log"
+grep -Fxq 'Conversation tool tests passed.' "$work/conversations.log"
 php artisan route:list > "$work/routes.log"
 grep -F ".well-known/oauth-protected-resource/mcp" "$work/routes.log"
 
