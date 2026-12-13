@@ -3,15 +3,19 @@
 import argparse
 import base64
 import hashlib
-from html.parser import HTMLParser
-from http.cookiejar import CookieJar
 import json
 import secrets
 import ssl
+from html.parser import HTMLParser
+from http.cookiejar import CookieJar
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import (
-    HTTPCookieProcessor, HTTPRedirectHandler, HTTPSHandler, Request, build_opener,
+    HTTPCookieProcessor,
+    HTTPRedirectHandler,
+    HTTPSHandler,
+    Request,
+    build_opener,
 )
 
 

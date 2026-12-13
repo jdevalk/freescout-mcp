@@ -1,0 +1,16 @@
+parameters:
+    level: 0
+    phpVersion: 80300
+    bootstrapFiles:
+        - .github/phpstan/aliases.php
+    scanDirectories:
+        - .freescout/app
+        - .freescout/overrides/laravel/framework/src
+        - .freescout/vendor/laravel/framework/src
+        - .freescout/overrides/symfony/process
+        - .freescout/vendor/symfony/process
+        - .freescout/overrides/symfony/http-foundation
+        - .freescout/vendor/symfony/http-foundation
+        - .freescout/vendor/guzzlehttp/guzzle/src
+        - .freescout/vendor/guzzlehttp/psr7/src
+        - .freescout/vendor/tormjens/eventy/src
